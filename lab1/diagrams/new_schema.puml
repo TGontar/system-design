@@ -1,0 +1,100 @@
+' ФТ-1/2: билеты создаются заранее; один билет — один вход для одного человека.
+' Тип сектора определяет формат размещения и отображения покупки.
+' ФТ-3: все категории билетов используют общий механизм резервирования.
+' НФТ-4/5: единая единица учёта позволяет одинаково считать остатки и резервировать билеты.
+' Свежесть данных и отсутствие двойных продаж обеспечиваются механизмами чтения и атомарного резервирования.
+
+@startuml
+hide circle
+skinparam linetype ortho
+skinparam classAttributeIconSize 0
+top to bottom direction
+
+entity events {
+  id <<pk>>
+  --
+  title
+  venue
+  starts_at
+  on_sale_at
+  description
+}
+
+enum sector_type {
+  numbered
+  vip_box
+  fan_zone
+}
+
+entity sectors {
+  id <<pk>>
+  --
+  event_id <<fk>>
+  title
+  type : sector_type
+  price
+  capacity
+}
+
+entity tickets {
+  id <<pk>>
+  --
+  event_id <<fk>>
+  sector_id <<fk>>
+  row [0..1]
+  seat [0..1]
+  status
+  order_id <<fk>>
+}
+
+entity orders {
+  id <<pk>>
+  --
+  user_id
+  event_id <<fk>>
+  status
+  idempotency_key
+  created_at
+  expires_at
+}
+
+entity payments {
+  id <<pk>>
+  --
+  order_id <<fk>>
+  psp_reference
+  status
+  amount
+}
+
+events "1" -- "0..*" sectors : event_id
+events "1" -- "0..*" tickets : event_id
+events "1" -- "0..*" orders : event_id
+sectors "1" -- "0..*" tickets : sector_id
+orders "0..1" -- "0..*" tickets : order_id
+orders "1" -- "0..*" payments : order_id
+sectors ..> sector_type : type
+
+note right of sectors
+  type обязателен.
+  Каждая конкретная ложа — отдельный сектор.
+  capacity — количество посетителей.
+  price — цена одного билета.
+end note
+
+note right of tickets
+  Один билет — вход для одного человека.
+  [0..1] у row и seat означает nullable.
+
+  numbered: row и seat заполнены.
+  vip_box, fan_zone: row и seat равны null.
+
+  status: free | held | sold
+  Остаток сектора — количество free-билетов.
+end note
+
+note right of orders
+  status: pending | paid | cancelled | expired
+end note
+
+@enduml

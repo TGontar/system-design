@@ -1,0 +1,19 @@
+@startuml
+actor "Клиент" as Client
+participant "Под 1" as Pod1
+database "PostgreSQL" as DB
+database "Redis" as Redis
+participant "Под 2" as Pod2
+
+Client -> Pod1: Создать заказ
+Pod1 -> DB: Записать заказ и обновить остатки
+DB --> Pod1: Изменения сохранены
+Pod1 -> Redis: Увеличить версию
+Redis --> Pod1: Новая версия
+Pod1 -> Pod1: Обновить данные и версию в L1
+
+Pod2 -> Pod2: Запустить воркер
+Pod2 -> Redis: Прочитать версию
+Redis --> Pod2: Новая версия
+Pod2 -> Pod2: Обновить данные и версию в L1
+@enduml

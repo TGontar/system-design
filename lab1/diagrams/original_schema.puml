@@ -1,0 +1,83 @@
+@startuml
+title Билетёр — исходная схема данных
+
+hide circle
+skinparam linetype ortho
+skinparam shadowing false
+
+entity "events" as e {
+  id <<pk>>
+  --
+  title
+  venue
+  starts_at
+  on_sale_at
+  description
+}
+
+entity "sectors" as s {
+  id <<pk>>
+  --
+  event_id <<fk>>
+  title
+  price
+  capacity
+}
+
+entity "tickets" as t {
+  id <<pk>>
+  --
+  event_id <<fk>>
+  sector_id <<fk>>
+  row
+  seat
+  status
+  order_id <<fk>>
+}
+
+entity "orders" as o {
+  id <<pk>>
+  --
+  user_id
+  event_id <<fk>>
+  status
+  idempotency_key
+  created_at
+  expires_at
+}
+
+entity "payments" as p {
+  id <<pk>>
+  --
+  order_id <<fk>>
+  psp_reference
+  status
+  amount
+}
+
+e ||--o{ s : event_id
+e ||--o{ t : event_id
+e ||--o{ o : event_id
+s ||--o{ t : sector_id
+o |o--o{ t : order_id
+o ||--o{ p : order_id
+
+note right of t
+  status: free | held | sold
+  order_id может быть null:
+  свободный билет не привязан к заказу.
+end note
+
+note right of o
+  status: pending | paid | cancelled | expired
+  Таблица для user_id в условии не описана.
+end note
+
+legend bottom
+  pk — первичный ключ
+  fk — внешний ключ
+  Ключи и кратности связей восстановлены по смыслу полей.
+  Типы и DDL-ограничения в условии не заданы.
+endlegend
+
+@enduml
