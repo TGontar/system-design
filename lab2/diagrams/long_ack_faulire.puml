@@ -1,0 +1,24 @@
+@startuml
+hide footbox
+
+actor "Покупатель" as Buyer
+participant "Сервис заказов" as Orders
+participant "Платёжный провайдер" as PSP
+database "PostgreSQL" as DB
+participant "Воркер напоминаний" as Worker
+
+Buyer -> Orders : Начать оплату заказа №42
+Orders -> DB : Создать попытку оплаты (pending)
+Orders --> Buyer : Ссылка на оплату
+
+Buyer -> PSP : Оплатить заказ №42
+PSP --> Buyer : 12:08 — оплата прошла
+
+Worker -> DB : 12:10 — выбрать заказы со статусом pending
+DB --> Worker : Заказ №42
+Worker -> Buyer : Письмо «Оплатите билет повторно»
+
+PSP -> Orders : 12:11 — подтвердить оплату заказа №42
+Orders -> DB : Обновить платёж (success) и заказ (paid)
+
+@enduml

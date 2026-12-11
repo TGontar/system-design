@@ -1,0 +1,70 @@
+@startuml
+title Создание заказа двумя параллельными покупателями
+
+autonumber
+
+actor "Покупатель A" as UA
+actor "Покупатель B" as UB
+participant "Под 1\nСервис заказов" as P1
+participant "Под 2\nСервис заказов" as P2
+database "PostgreSQL" as DB
+participant "Платёжный\nпровайдер" as PSP
+participant "Воркер сверки /\nвыдачи билетов" as W
+
+note over P1,P2
+Все транзакции резервирования идут с уровнем изоляции READ COMMITTED.
+Повторный запрос клиента использует idempotency_key.
+end note
+
+== Одновременное резервирование одного и того же места ==
+
+UA -> P1: POST /orders/reserve\n(ticket_id = T1, idempotency_key = k1)
+UB -> P2: POST /orders/reserve\n(ticket_id = T1, idempotency_key = k2)
+
+P1 -> DB: BEGIN
+P2 -> DB: BEGIN
+
+P1 -> DB: INSERT INTO orders(status='pending', user_id=A, idempotency_key=k1)
+P2 -> DB: INSERT INTO orders(status='pending', user_id=B, idempotency_key=k2)
+
+P1 -> DB: UPDATE tickets\nSET status='held', order_id=101\nWHERE id=T1 AND status='free'\nRETURNING id
+DB --> P1: T1 updated
+
+P2 -> DB: UPDATE tickets\nSET status='held', order_id=102\nWHERE id=T1 AND status='free'\nRETURNING id
+note right of DB
+Запрос B ждёт завершения транзакции A,
+потому что оба обновляют одну и ту же строку tickets.
+end note
+
+P1 -> DB: COMMIT
+DB --> P1: ok
+P1 --> UA: Заказ #101 создан,\nместо зарезервировано на 15 минут
+
+DB --> P2: 0 rows updated
+P2 -> DB: ROLLBACK
+P2 --> UB: Ошибка: место уже занято
+
+== Начало оплаты победившего заказа ==
+
+UA -> P1: POST /orders/101/pay
+P1 -> DB: BEGIN
+P1 -> DB: INSERT INTO payments(order_id=101, status='pending')
+P1 -> DB: UPDATE orders\nSET expires_at = now() + 20 min\nWHERE id = 101
+P1 -> DB: COMMIT
+P1 --> UA: Ссылка на оплату
+UA -> PSP: Оплата заказа #101
+
+== Подтверждение оплаты ==
+
+PSP --> W: Уведомление / либо статус success по сверке
+W -> DB: BEGIN
+W -> DB: SELECT * FROM orders WHERE id=101 FOR UPDATE
+W -> DB: UPDATE payments SET status='success' WHERE order_id=101
+W -> DB: UPDATE orders SET status='paid' WHERE id=101
+W -> DB: UPDATE tickets SET status='sold' WHERE order_id=101
+W -> DB: INSERT INTO ticket_issue_jobs(order_id=101, status='pending')
+W -> DB: COMMIT
+
+W --> UA: Билеты выпущены / доступны для скачивания
+
+@enduml

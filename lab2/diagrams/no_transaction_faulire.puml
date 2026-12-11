@@ -1,0 +1,30 @@
+@startuml
+hide footbox
+
+actor "Покупатель" as Buyer
+participant "Сервис заказов" as Orders
+participant "Платёжный провайдер" as PSP
+database "PostgreSQL" as DB
+participant "Воркер напоминаний" as Worker
+
+Buyer -> Orders : Забронировать билет
+Orders -> DB : Создать заказ №42 (pending)\nи закрепить за ним билет (held)
+DB --> Orders : Бронь действует с 12:00 до 12:15
+Orders --> Buyer : Заказ №42 создан
+
+Buyer -> PSP : Оплатить заказ №42
+PSP --> Buyer : Оплата прошла
+PSP -> Orders : Подтверждение оплаты в 12:08
+Orders -> DB : Сохранить результат попытки\npayments.status = 'success'
+DB --> Orders : COMMIT выполнен
+
+note over Orders
+  Под упал до обновления заказа и билета.
+  Заказ остался pending, билет остался held.
+end note
+
+Worker -> DB : В 12:10 выбрать заказы для напоминания\nпо условию orders.status = 'pending'
+DB --> Worker : Заказ №42
+Worker -> Buyer : Письмо «Оплатите билет повторно»
+
+@enduml

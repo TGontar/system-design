@@ -1,0 +1,130 @@
+
+@startuml
+hide circle
+skinparam linetype ortho
+skinparam classAttributeIconSize 0
+
+entity events {
+  id <<PK>>
+  --
+  title
+  venue
+  starts_at
+  on_sale_at
+  description
+}
+
+entity sectors {
+  id <<PK>>
+  --
+  event_id <<FK>>
+  title
+  type : sector_type
+  price
+  capacity
+}
+
+entity tickets {
+  id <<PK>>
+  --
+  event_id <<FK>>
+  sector_id <<FK>>
+  order_id <<FK>> [0..1]
+  row [0..1]
+  seat [0..1]
+  status : ticket_status
+}
+
+entity orders {
+  id <<PK>>
+  --
+  user_id
+  event_id <<FK>>
+  status : order_status
+  idempotency_key
+  created_at
+  expires_at
+  paid_at
+  s3_key
+}
+
+entity payments {
+  id <<PK>>
+  --
+  order_id <<FK>>
+  psp_reference
+  status : payment_status
+  amount
+}
+
+entity ticket_issue_jobs {
+  order_id <<PK, FK>>
+  --
+  status : issue_job_status
+  retry_count
+  ready_at
+}
+
+entity refunds {
+  id <<PK>>
+  --
+  payment_id <<FK>>
+  amount
+  status : refund_status
+  psp_refund_id
+}
+
+enum sector_type {
+  numbered
+  vip_box
+  fan_zone
+}
+
+enum ticket_status {
+  free
+  held
+  sold
+}
+
+enum order_status {
+  pending
+  paid
+  cancelled
+  expired
+}
+
+enum payment_status {
+  pending
+  success
+  failed
+}
+
+enum issue_job_status {
+  pending
+  processing
+  ready
+}
+
+enum refund_status {
+  pending
+  success
+  failed
+}
+
+events ||--o{ sectors
+events ||--o{ tickets
+events ||--o{ orders
+sectors ||--o{ tickets
+orders |o--o{ tickets
+orders ||--o{ payments
+orders ||--o| ticket_issue_jobs
+payments ||--o{ refunds
+
+sectors ..> sector_type
+tickets ..> ticket_status
+orders ..> order_status
+payments ..> payment_status
+ticket_issue_jobs ..> issue_job_status
+refunds ..> refund_status
+
+@enduml
