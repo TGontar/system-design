@@ -1,0 +1,44 @@
+@startuml
+hide footbox
+skinparam monochrome true
+skinparam shadowing false
+
+actor "Покупатель А" as A
+actor "Покупатель Б" as B
+participant "Сервис заказов" as Orders
+database "PostgreSQL" as DB
+participant "Воркер сверки" as Worker
+participant "Платёжный провайдер" as PSP
+
+Orders <- A : Создать заказ
+DB <- Orders : Создать заказ №42 (pending)\nЗарезервировать билет №7 (held)
+A <-- Orders : Заказ №42 создан
+
+Orders <- A : Начать оплату
+DB <- Orders : Создать попытку оплаты (pending)
+A <-- Orders : Ссылка на оплату
+PSP <- A : Оплатить заказ №42
+
+== Продажи приостановлены ==
+
+Orders <- B : Создать заказ
+B <-- Orders : Ошибка. Продажи временно приостановлены
+
+loop Пока результат оплаты неизвестен
+    DB <- Worker : Получить незавершённые платежи
+    Worker <-- DB : Платёж по заказу №42
+    PSP <- Worker : Запросить статус платежа
+    Worker <-- PSP : Платёж в обработке
+end
+
+PSP <- Worker : Запросить статус платежа
+Worker <-- PSP : Оплата подтверждена
+DB <- Worker : Обновить платёж (success),\nзаказ (paid) и билет (sold)
+Worker <-- DB : Изменения сохранены
+
+Orders <- A : Проверить статус заказа
+DB <- Orders : Получить заказ №42
+Orders <-- DB : Заказ оплачен
+A <-- Orders : Билет доступен для скачивания
+
+@enduml
