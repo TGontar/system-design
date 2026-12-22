@@ -1,0 +1,36 @@
+@startuml
+hide footbox
+skinparam monochrome true
+skinparam shadowing false
+
+actor "Администратор" as Admin
+actor "Покупатель" as User
+participant "Сервис заказов" as Orders
+database "PostgreSQL Primary" as DB
+participant "Redis" as Redis
+participant "Поды приложения (L1)" as Pods
+
+Admin -> Orders : Приостановить продажи (event_id)
+Orders -> DB : BEGIN
+Orders -> DB : UPDATE events\nSET status = 'sales_paused'
+DB --> Orders : OK
+Orders -> DB : COMMIT
+
+Orders -> Redis : Инвалидировать состояние события
+Redis --> Orders : OK
+Orders -> Pods : Уведомить об изменении состояния
+Pods -> Pods : Сбросить L1-кэш
+
+Orders --> Admin : Продажи приостановлены
+
+== Попытка покупки ==
+
+User -> Orders : Создать заказ
+Orders -> DB : BEGIN
+Orders -> DB : SELECT status FROM events\nFOR SHARE
+DB --> Orders : sales_paused
+
+Orders -> DB : ROLLBACK
+Orders --> User : Ошибка: продажи временно приостановлены
+
+@enduml
