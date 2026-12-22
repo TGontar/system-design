@@ -1,4 +1,3 @@
-
 @startuml
 hide empty description
 
@@ -6,15 +5,25 @@ state pending
 state paid
 state cancelled
 state expired
+state "Возврат в обработке (pending)" as refund_pending
+state "Возврат не прошёл (failed)" as refund_failed
+state "Деньги возвращены (success)" as refund_success
+
+refund_pending : Заказ paid, билеты действуют
+refund_failed : Заказ paid, билеты действуют
+refund_success : Аннулируем выбранные билеты
 
 [*] --> pending
 
 pending --> paid : Оплата подтверждена
-pending --> expired : Истёк TTL
-pending --> cancelled : Отмена заказа
+pending --> expired : Истёк срок брони
+pending --> cancelled : Отмена до оплаты
 
-paid --> paid : Частичный возврат
-paid --> cancelled : Полный возврат
-paid --> cancelled : Отмена мероприятия
+paid --> refund_pending : Создана заявка на возврат
+refund_pending --> refund_failed : PSP отказал
+refund_failed --> refund_pending : Новая попытка
+refund_pending --> refund_success : PSP подтвердил зачисление денег
+refund_success --> paid : Частичный возврат
+refund_success --> cancelled : Полный возврат
 
 @enduml
